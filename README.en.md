@@ -18,14 +18,16 @@ Claude Code-style **permission rules engine** for [DeepSeek Harness](https://git
   - `write(.ssh)` — path segment `.ssh` anywhere (case-insensitive, `\`/`/` normalized)
   - `write(C:\users\*)` — absolute-path prefix
   - bare `write` — every invocation
-- **Persistence**: rules live in a self-managed JSON file (`<harness home>/dsh-permissions-state.json`) written atomically with a `.bak` of the previous revision, and survive restarts.
+- **Persistence**: rules live in a self-managed JSON file (`<harness home>/dsh-permissions-state.json`) written **atomically** (tmp → backup → rename) with a `.bak` of the previous revision, and survive restarts. If the state file is corrupt at startup the plugin **recovers from `.bak`** instead of silently resetting to defaults.
 - **Model transparency**: active rules are injected into the system prompt (`[active-permission-rules]`); disabled rules are omitted from that summary.
 - **Visual editor**: staged (draft) editing — changes apply only after **Save & Apply**, with one-click presets (protect sensitive dirs / key files / dangerous commands).
 - **Per-rule control**: disable/enable a single rule (kept, not deleted — stored with a `!` prefix) and move rules up/down (order within a group decides which rule matches first).
 - **Observability**: decision log (persisted across restarts, CSV export), hit counts, rule tester, merged effective view, plus a live badge stream in the composer.
-- **One-click jump**: the badge popover's "Open settings" action navigates straight to the permissions page (its own main panel, with a back-to-chat control).
+- **One-click jump**: the badge popover's "Open settings" action navigates straight to the permissions page (its own main panel, with a back-to-chat control); the popover footer also carries a quick engine switch.
+- **Popover fits the viewport**: it opens upward or downward depending on the room available, caps its height, and scrolls internally instead of running off-screen.
 - **Localized prompts**: approval prompt text follows the UI language (via the `displayReason` channel).
 - **Hygiene**: the settings page flags rules left behind for workspaces that no longer exist, with one-click cleanup.
+- **Late-mounted services**: `workspaceRegistry` / `approval` / `systemPrompt` are resolved on first use (only successful lookups are cached), so plugin activation order no longer matters.
 
 ## Screenshots
 
@@ -74,6 +76,20 @@ Then restart the app. The **Settings → 权限** page appears automatically; th
 - The engine only narrows the session's existing sandbox/approval posture: `allow` skips this plugin's own ask but never bypasses the DSH sandbox or `tools.guard` guards.
 - Denials surface to the model as `Error: 权限规则拒绝…` (hard: `硬规则拒绝（高于 full access，不可豁免）…`), so the agent can route around blocked calls.
 - The settings route (`GET/POST /api/dperm/rules`) is the namespace owner's own endpoint — the DSH api-proxy's settings allowlist intentionally does not expose third-party namespaces.
+- Those routes carry their own admission check: `connection.admit()` on current releases (which replaced `isAuthenticated` in 0.3.x), with an `isAuthenticated` fallback for older ones. When neither exists the request passes and the platform wall decides (since 0.3.0 the platform answers 401 to every unauthenticated request, loopback included). The check fails open on errors so it can never lock the settings page out.
+
+## Compatibility
+
+Verified against:
+
+| DSH | Result |
+|---|---|
+| 0.1.0-rc.7 → 0.1.6-alpha.2 | ✅ |
+| 0.1.7-alpha.1 | ✅ settings refactor (self-managed JSON) |
+| 0.2.0-rc.1 / 0.2.1-alpha.1 / 0.2.2-rc.1 / 0.2.2-rc.2 | ✅ |
+| **0.3.0-rc.1** | ✅ `connection.isAuthenticated` → `connection.admit` |
+
+`npm test` includes a **contract suite**: after upgrading DSH, run it locally and it scans the installed dsh packages for every API this plugin relies on, naming anything that disappeared.
 
 ## Development / publishing
 

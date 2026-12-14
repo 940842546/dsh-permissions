@@ -3,7 +3,7 @@
 // 非原子写、幽灵待确认项）单测抓不到。
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, readFile, access, readdir } from 'node:fs/promises'
+import { mkdtemp, rm, readFile, writeFile, access, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -41,14 +41,16 @@ function makeReq(method, url, body) {
 }
 
 const AGENT = { session: { id: 'session-1', header: { cwd: 'C:/work' } } }
+// 在已存在的 DSH_HOME 上再起一个实例（模拟重启后读同一个状态文件）
+const bootIn = (dshHome) => boot({ dshHome })
 
 /**
  * Boot a fresh engine instance against a fake context and an isolated DSH_HOME.
  * @returns route table, captured listeners, and a request helper.
  */
 async function boot(options = {}) {
-  const dir = await mkdtemp(path.join(tmpdir(), 'dperm-itest-'))
-  cleanups.push(dir)
+  const dir = options.dshHome ?? await mkdtemp(path.join(tmpdir(), 'dperm-itest-'))
+  if (options.dshHome === undefined) cleanups.push(dir)
   process.env.DSH_HOME = dir
 
   const routes = []
@@ -82,7 +84,21 @@ async function boot(options = {}) {
           list: () => options.workspaces ?? [{ id: 'ws-1', title: 'demo' }, { id: 'ws-2', title: 'other' }],
         }
       }
-      if (name === 'connection') return { isAuthenticated: () => options.authenticated !== false }
+      if (name === 'connection') {
+        // 0.3.0+ 的契约：admit() → {peer} | {rejection}
+        const admit = (request) => {
+          if (options.admitThrows) throw new Error('admission unavailable')
+          if ('admitReturns' in options) return options.admitReturns
+          return options.authenticated === false
+            ? { rejection: 401 }
+            : { peer: { id: 'peer-1', principal: { kind: 'owner' }, headers: request.headers } }
+        }
+        // 0.1.x/0.2.x 的旧方法，用来验证回退路径
+        const isAuthenticated = () => options.authenticated !== false
+        if (options.noAuthHooks) return {}                     // 无认证墙的老版本
+        if (options.legacyAuth) return { isAuthenticated }     // 只有旧方法
+        return { admit, isAuthenticated }
+      }
       return undefined
     },
     on(name, listener) {
@@ -193,6 +209,22 @@ test('concurrent saves serialize without corrupting the file', async () => {
   assert.deepEqual(leftovers, [], 'concurrent saves must not leave temporary files')
 })
 
+test('a corrupt state file recovers from the .bak instead of resetting to defaults', async () => {
+  // 1) 先正常保存一版，形成 .bak
+  const first = await boot()
+  await first.call('POST', '/api/dperm/rules', { enabled: true, hard: ['write(.ssh)'] })
+  await first.call('POST', '/api/dperm/rules', { enabled: true, hard: ['edit(.ssh)'] })
+  // 2) 在同一个 DSH_HOME 里模拟崩溃留下的截断文件，再启动一个新实例
+  const truncated = first.statePath
+  await writeFile(truncated, '{"enabled":true,"hard":["write(.ssh)', 'utf8')
+
+  const recovered = await bootIn(first.dir)
+  const { json } = await recovered.call('GET', '/api/dperm/rules')
+  assert.equal(json.value.enabled, true)
+  assert.deepEqual(json.value.hard, ['write(.ssh)'], 'recovered rules come from .bak, not the defaults')
+  assert.equal(json.value.deny.length, 1, 'recovery keeps the whole saved section')
+})
+
 test('POST /rules rejects malformed field types with 400', async () => {
   const app = await boot()
   const cases = [
@@ -265,11 +297,42 @@ test('unknown sub-path is 404', async () => {
 })
 
 // ---------- auth wall ----------
-test('unauthenticated requests are refused with 401 when connection reports so', async () => {
+test('unauthenticated requests are refused with 401 via connection.admit', async () => {
   const app = await boot({ authenticated: false })
   const r = await app.call('GET', '/api/dperm/rules')
   assert.equal(r.status, 401)
   assert.equal(r.json.ok, false)
+})
+
+test('authenticated requests pass the admit gate', async () => {
+  const app = await boot()
+  const r = await app.call('GET', '/api/dperm/rules')
+  assert.equal(r.status, 200)
+})
+
+test('legacy connection.isAuthenticated still gates older dsh versions', async () => {
+  // 0.1.x/0.2.x 没有 admit（或我们只拿到 isAuthenticated）时的回退路径
+  const denied = await boot({ legacyAuth: true, authenticated: false })
+  assert.equal((await denied.call('GET', '/api/dperm/rules')).status, 401)
+
+  const allowed = await boot({ legacyAuth: true })
+  assert.equal((await allowed.call('GET', '/api/dperm/rules')).status, 200)
+})
+
+test('a connection without admit or isAuthenticated lets the request through', async () => {
+  // 0.1.x 无认证墙；不能因为拿不到方法就把自己的 API 打死
+  const app = await boot({ noAuthHooks: true, authenticated: false })
+  const r = await app.call('GET', '/api/dperm/rules')
+  assert.equal(r.status, 200)
+})
+
+test('an admit() that throws or returns nothing fails open', async () => {
+  // 认证检查不能把设置页本身打死：异常/异常形状一律放行，交由平台层兜底
+  const throwing = await boot({ admitThrows: true })
+  assert.equal((await throwing.call('GET', '/api/dperm/rules')).status, 200)
+
+  const shapeless = await boot({ admitReturns: undefined })
+  assert.equal((await shapeless.call('GET', '/api/dperm/rules')).status, 200)
 })
 
 // ---------- pre-execute gate ----------

@@ -143,6 +143,14 @@ ode --test) + GitHub Actions CI.
 - Why not `fixed` + portal: the shipped `conversation.input.right` note about portal only constrains fixed overlays, and ours is anchored inside the composer. Moving to fixed would also require coordinate recomputation, outside-click that excludes the portal node, edge flipping, Escape handling and macOS `data-window-drag-exclude`. Revisit only if the badge moves into a clipping container or the panel needs to cover dialogs.
 - Placement updates bail out when nothing changed, so scrolling does not re-render on every event.
 
+## 2.4.0
+- **Fix (0.3.0-rc.1 compatibility)**: `connection.isAuthenticated` was removed upstream, so the plugin's own admission check silently became a no-op. The `/api/dperm/*` gate now calls `connection.admit({ headers, method, url })` (→ `{ peer }` / `{ rejection }`) and keeps an `isAuthenticated` fallback for 0.1.x/0.2.x. A throwing or shapeless `admit` fails open, so a changed contract can never lock the settings page out; since 0.3.0 the platform wall answers 401 to every unauthenticated request anyway, loopback included, which our check now merely backs up.
+- **Fix (data safety)**: a corrupt `dsh-permissions-state.json` now recovers from the `.bak` written by the atomic save and rewrites the primary file, instead of being mistaken for a first run and silently replaced with default rules.
+- **Test-helper fix**: the contract suite's comment stripper removed block comments before line comments, so `/api/dperm/*` inside a line comment opened a bogus block comment and swallowed real code — producing a false failure. It now strips line comments first.
+- Tests: 64 → 70 (admit gate, authenticated pass-through, legacy `isAuthenticated` fallback, no-auth-hook pass-through, admit throw/undefined fail-open, `.bak` recovery).
+- Docs: README (zh/en) documents atomic persistence + backup recovery, the viewport-fitting popover, the quick switch, lazy service resolution, the admission contract, and a compatibility matrix through 0.3.0-rc.1.
+
+
 
 
 

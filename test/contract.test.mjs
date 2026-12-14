@@ -16,10 +16,12 @@ import { fileURLToPath } from 'node:url'
 
 const pkgRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const read = (rel) => readFileSync(path.join(pkgRoot, rel), 'utf8')
-// 去掉注释后再做"源码不得使用某 API"的断言，避免被说明文字误伤
+// 去掉注释后再做"源码不得使用某 API"的断言，避免被说明文字误伤。
+// 先剥行注释再剥块注释：否则 `/api/dperm/*` 这类出现在行注释里的 `/*` 会被当成
+// 块注释起始，一路吞到下一个 `*/`，把真正的代码也吞掉（曾导致断言假失败）。
 const stripComments = (src) => src
-  .replace(/\/\*[\s\S]*?\*\//g, '')
   .replace(/(^|[^:])\/\/[^\n]*/g, '$1')
+  .replace(/\/\*[\s\S]*?\*\//g, '')
 
 // ---------- 源码级回归断言（不依赖 dsh） ----------
 test('engine declares the services it requires', () => {
@@ -43,8 +45,14 @@ test('engine does not misuse connection.authorizeIndex on API routes', () => {
   const code = stripComments(read('lib/index.js'))
   assert.ok(
     !code.includes('authorizeIndex'),
-    'authorizeIndex only handles the "/" index path and writes 303/401 itself; use connection.isAuthenticated for API routes',
+    'authorizeIndex only handles the "/" index path and writes 303/401 itself; use connection.admit for API routes',
   )
+})
+
+test('engine gates API routes through the current connection contract', () => {
+  const code = stripComments(read('lib/index.js'))
+  assert.ok(code.includes('connection.admit('), 'admit() is the 0.2.x+/0.3.x admission gate')
+  assert.ok(code.includes('isAuthenticated'), 'keep the older isAuthenticated fallback for 0.1.x/0.2.x')
 })
 
 test('engine emits localized approval text through displayReason', () => {
@@ -164,7 +172,7 @@ test('dsh API surface still matches what the plugin uses', { skip: roots.length 
     ['dsh-user-approval', 'overrideOf', 'approval policy read (ask follows session policy)'],
     ['dsh-user-approval', 'displayReason', 'the localized prompt channel (ApprovalRequest.displayReason)'],
     ['dsh-user-approval', 'approval/request', 'the ask waterfall the session-grant responder hooks'],
-    ['dsh-client-connection', 'isAuthenticated', 'the browser-auth check on /api/dperm routes'],
+    ['dsh-client-connection', 'admit', 'the browser-auth admission gate on /api/dperm routes'],
     ['dsh-host-webserver', 'register(route', 'route registration for /api/dperm'],
     ['dsh-workspace', 'resolveByPath', 'cwd to workspace resolution for per-workspace rules'],
     ['dsh-client-modules', '__ModuleLoader__', 'the client bundle loader'],
