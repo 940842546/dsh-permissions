@@ -77,6 +77,14 @@ test('client registers a main panel and navigates with layout.selectPanel', () =
   assert.ok(client.includes("'dsh-permissions'"), 'panel key must be stable for the badge jump')
 })
 
+test('badge uses the documented portal when available and keeps an inline fallback', () => {
+  const client = stripComments(read('lib/client.js'))
+  assert.ok(client.includes('useDocumentPortal'), 'the portal is the documented destination for overlays in 0.3.x')
+  assert.ok(client.includes('BadgePopoverPortal'), 'expected the portal variant component')
+  assert.ok(client.includes("typeof props.useDocumentPortal === 'function'"), 'the portal must be feature-detected')
+  assert.ok(client.includes('dp-pop-below'), 'the inline fallback must keep its flip placement for older DSH')
+})
+
 test('package manifest keeps the dual-face contract', () => {
   const pkg = JSON.parse(read('package.json'))
   assert.equal(pkg.name, 'dsh-permissions')
@@ -99,7 +107,7 @@ test('client hooks stay above early returns', () => {
   const src = read('lib/client.js')
   // 只检查设置页组件体内（徽章组件是另一个函数，有自己的 hook 顶部）
   const start = src.indexOf('function PermissionsSettingsPage(')
-  const end = src.indexOf('function PermissionsBadge(')
+  const end = src.indexOf('function PermissionsMainPanel(')
   assert.ok(start > 0 && end > start, 'expected both components to exist')
   const body = src.slice(start, end)
   const earlyReturn = body.indexOf("if (draft === null && loadError === '')")
@@ -177,6 +185,7 @@ test('dsh API surface still matches what the plugin uses', { skip: roots.length 
     ['dsh-workspace', 'resolveByPath', 'cwd to workspace resolution for per-workspace rules'],
     ['dsh-client-modules', '__ModuleLoader__', 'the client bundle loader'],
     ['dsh-client-ui-layout', 'selectPanel', 'panel navigation used by the badge "open settings" action'],
+    ['dsh-client-ui-renderer', 'useDocumentPortal', 'the portal standard prop the badge popover prefers'],
   ]
   const missing = []
   for (const [pkg, token, why] of checks) {

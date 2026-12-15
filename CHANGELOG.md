@@ -150,6 +150,13 @@ ode --test) + GitHub Actions CI.
 - Tests: 64 → 70 (admit gate, authenticated pass-through, legacy `isAuthenticated` fallback, no-auth-hook pass-through, admit throw/undefined fail-open, `.bak` recovery).
 - Docs: README (zh/en) documents atomic persistence + backup recovery, the viewport-fitting popover, the quick switch, lazy service resolution, the admission contract, and a compatibility matrix through 0.3.0-rc.1.
 
+## 2.5.0
+- **Badge popover moves into the documented portal when the host provides one.** On 0.3.x the panel is mounted through the `useDocumentPortal` standard prop, so it lives under `document.body` (a `display:contents` wrapper that inherits our package marker) and no ancestor can clip it or trap it in a stacking context. Feature-detected — when the prop is absent (0.1.x/0.2.x) the previous in-place, absolutely positioned popover with flip/clamp placement is used unchanged.
+- Both paths share one content tree and one placement policy: flip up/down based on available room, clamp height to 140–460 px, scroll internally. The portal path positions with `position:fixed` in viewport coordinates and recomputes on scroll/resize.
+- Outside-click now recognises `.dp-popover` as "inside" (required once the panel leaves the badge's DOM subtree, otherwise clicking the panel would close it); `Escape` closes the popover in both paths.
+- The badge slot registration now forwards the slot's standard props (needed to reach `useDocumentPortal`).
+- Tests: contract canaries for the portal + fallback and a `useDocumentPortal` API-surface token; 70 → 71.
+
 
 
 

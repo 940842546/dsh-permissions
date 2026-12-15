@@ -24,7 +24,7 @@ Claude Code-style **permission rules engine** for [DeepSeek Harness](https://git
 - **Per-rule control**: disable/enable a single rule (kept, not deleted — stored with a `!` prefix) and move rules up/down (order within a group decides which rule matches first).
 - **Observability**: decision log (persisted across restarts, CSV export), hit counts, rule tester, merged effective view, plus a live badge stream in the composer.
 - **One-click jump**: the badge popover's "Open settings" action navigates straight to the permissions page (its own main panel, with a back-to-chat control); the popover footer also carries a quick engine switch.
-- **Popover fits the viewport**: it opens upward or downward depending on the room available, caps its height, and scrolls internally instead of running off-screen.
+- **Popover fits the viewport**: it opens upward or downward depending on the room available, caps its height, and scrolls internally instead of running off-screen. On 0.3.x it prefers the documented `useDocumentPortal` and mounts under `document.body` (immune to ancestor clipping/stacking); older hosts fall back to in-place positioning.
 - **Localized prompts**: approval prompt text follows the UI language (via the `displayReason` channel).
 - **Hygiene**: the settings page flags rules left behind for workspaces that no longer exist, with one-click cleanup.
 - **Late-mounted services**: `workspaceRegistry` / `approval` / `systemPrompt` are resolved on first use (only successful lookups are cached), so plugin activation order no longer matters.
