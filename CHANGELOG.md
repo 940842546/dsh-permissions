@@ -157,6 +157,11 @@ ode --test) + GitHub Actions CI.
 - The badge slot registration now forwards the slot's standard props (needed to reach `useDocumentPortal`).
 - Tests: contract canaries for the portal + fallback and a `useDocumentPortal` API-surface token; 70 → 71.
 
+## 2.5.1
+- Fix stale UI copy: the settings page footnote still said rules are persisted to `settings.yaml`; it now names the self-managed `dsh-permissions-state.json` (atomic write + `.bak` backup), matching how state has been stored since 2.0.0.
+- Verified end-to-end in a headless browser on DSH 0.3.0-rc.2: badge opens a portalled popover (`[data-document-portal]` under `<body>`), inside clicks keep it open, Escape closes it, outside clicks close it, and a 300 px viewport still keeps it on-screen. With the engine on: badge showed `🛡 24 · ⛔4`, the panel opened through `layout.selectPanel` with its two-column layout and the back control returned to the conversation. Engine left off afterwards.
+
+
 
 
 
