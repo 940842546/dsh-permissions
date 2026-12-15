@@ -161,6 +161,19 @@ ode --test) + GitHub Actions CI.
 - Fix stale UI copy: the settings page footnote still said rules are persisted to `settings.yaml`; it now names the self-managed `dsh-permissions-state.json` (atomic write + `.bak` backup), matching how state has been stored since 2.0.0.
 - Verified end-to-end in a headless browser on DSH 0.3.0-rc.2: badge opens a portalled popover (`[data-document-portal]` under `<body>`), inside clicks keep it open, Escape closes it, outside clicks close it, and a 300 px viewport still keeps it on-screen. With the engine on: badge showed `🛡 24 · ⛔4`, the panel opened through `layout.selectPanel` with its two-column layout and the back control returned to the conversation. Engine left off afterwards.
 
+## 2.6.0
+- **Scope picker**: the per-workspace button grid (with 30+ workspaces it took half the page) is now one select: `全局 · 24`, and each workspace entry carries its own rule count.
+- **Card headers no longer crush titles**: the header wraps, the title stays on one line (no more `规则试算` / `器`), and the hint wraps instead.
+- **Dark theme readability pass** (with light-theme tweaks alongside):
+  - page `bg-base`, cards `bg-layer-1` — before, the page used `bg-layer-2`, so in dark the cards sat *below* the page in tone;
+  - popover `bg-overlay` → `bg-layer-2` (the overlay token is a light grey `#61666b` in dark) with an l2 border, giving ~13:1 text contrast;
+  - switch knob when on uses `bg-base` instead of a hard-coded `#fff` (it was white-on-white in dark);
+  - on-state action chips and result banners darken their state colour (`color-mix` 55% with black) so white text keeps ≥5:1 contrast (was: white on amber 2.15, on green 2.28, dark error 3.29);
+  - borders and hairlines moved from `border-l1` to `border-l2` (l1 is only 6% white in dark, nearly invisible);
+  - hints / descriptions / footnotes moved from `label-tertiary` to `label-secondary` (tertiary on white measures 3.7:1);
+  - the missing `.dp-bar` flex layout was added, so rows of controls space and wrap consistently.
+- Verified by rendering the settings panel in both themes in a headless browser: no console errors, all card titles single-line, and the engine state left off.
+
 
 
 
